@@ -1,7 +1,8 @@
+name: qaryati-akram
+
 services:
   qaryati-db:
     image: mysql:8.0
-    container_name: qaryati_mysql
     environment:
       MYSQL_ROOT_PASSWORD: root
       MYSQL_DATABASE: qaryati_db
@@ -20,7 +21,6 @@ services:
 
   qaryati-app:
     build: .
-    container_name: qaryati_backend
     depends_on:
       qaryati-db:
         condition: service_healthy
