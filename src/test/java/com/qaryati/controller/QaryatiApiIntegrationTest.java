@@ -18,11 +18,13 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.util.Map;
 import java.util.Optional;
 
 import static org.hamcrest.Matchers.*;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -74,6 +76,110 @@ class QaryatiApiIntegrationTest {
         AuthResponseDto authResponse = objectMapper.readValue(
                 loginResult.getResponse().getContentAsString(), AuthResponseDto.class);
         adminToken = authResponse.getToken();
+    }
+
+    @Test
+    void correctionRequiresReviewAndRejectsAStaleApproval() throws Exception {
+        long villageId = createFixture("/api/v1/villages", Map.of("currentNameAr", "Review fixture",
+                "governorate", "Test", "latitude", 31.9, "longitude", 35.2));
+        String events = "/api/v1/historical-events";
+        long eventId = createFixture(events, Map.of("villageId", villageId, "title", "Archive entry", "eventYear", 1910));
+        String corrections = "/api/v1/corrections";
+        String evidence = "https://example.org/archive";
+        String proposal = objectMapper.writeValueAsString(Map.of("field", "EVENT_YEAR", "targetId", eventId,
+                "proposedValue", 1912, "evidenceUrl", evidence));
+
+        mockMvc.perform(get(corrections + "/mine")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post(corrections).contentType(MediaType.APPLICATION_JSON).content(proposal))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post(corrections).with(user("contributor")).contentType(MediaType.APPLICATION_JSON)
+                        .content(proposal.replace(evidence, "javascript:alert(1)")))
+                .andExpect(status().isBadRequest());
+        long correctionId = readId(mockMvc.perform(post(corrections).with(user("contributor"))
+                        .contentType(MediaType.APPLICATION_JSON).content(proposal))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.previousValue").value(1910)).andReturn());
+        String decision = corrections + "/" + correctionId + "/decision";
+        String approve = "{\"decision\":\"APPROVE\"}";
+
+        mockMvc.perform(get(events + "/village/" + villageId))
+                .andExpect(jsonPath("$[0].eventYear").value(1910));
+        mockMvc.perform(get(corrections + "/mine").with(user("someone-else")))
+                .andExpect(jsonPath("$.content").isEmpty());
+        mockMvc.perform(get(corrections + "/review").with(user("contributor"))).andExpect(status().isForbidden());
+        mockMvc.perform(put(events + "/" + eventId).with(user("contributor")).contentType(MediaType.APPLICATION_JSON)
+                        .content(proposal))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put(decision).with(user("contributor")).contentType(MediaType.APPLICATION_JSON).content(approve))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put(decision).with(user("reviewer").roles("ADMIN")).contentType(MediaType.APPLICATION_JSON).content(approve))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.reviewedBy").value("reviewer"))
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+        mockMvc.perform(get(events + "/village/" + villageId))
+                .andExpect(jsonPath("$[0].eventYear").value(1912)).andExpect(jsonPath("$[0].sourceReference").value(evidence));
+        mockMvc.perform(put(decision).with(user("reviewer").roles("ADMIN")).contentType(MediaType.APPLICATION_JSON).content(approve))
+                .andExpect(status().isConflict());
+
+        long populationId = addPopulation(villageId, 1920, 80);
+        String countChange = objectMapper.writeValueAsString(Map.of("field", "POPULATION_COUNT", "targetId", populationId,
+                "proposedValue", 85, "evidenceUrl", evidence));
+        long firstProposal = readId(mockMvc.perform(post(corrections).with(user("contributor"))
+                .contentType(MediaType.APPLICATION_JSON).content(countChange)).andExpect(status().isCreated()).andReturn());
+        long secondProposal = readId(mockMvc.perform(post(corrections).with(user("contributor"))
+                .contentType(MediaType.APPLICATION_JSON).content(countChange.replace("\"proposedValue\":85", "\"proposedValue\":90")))
+                .andExpect(status().isCreated()).andReturn());
+        mockMvc.perform(put(corrections + "/" + firstProposal + "/decision").with(user("reviewer").roles("ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON).content(approve)).andExpect(status().isOk());
+        String staleDecision = corrections + "/" + secondProposal + "/decision";
+        mockMvc.perform(put(staleDecision).with(user("reviewer").roles("ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON).content(approve)).andExpect(status().isConflict());
+        mockMvc.perform(put(staleDecision).with(user("reviewer").roles("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"decision\":\"REJECT\",\"note\":\"Newer correction applied\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
+        mockMvc.perform(get("/api/v1/population-records/village/" + villageId))
+                .andExpect(jsonPath("$[0].populationValue").value(85)).andExpect(jsonPath("$[0].sourceInformation").value(evidence));
+    }
+
+    @Test
+    void comparisonUsesSharedEndpointsAndRetainsGapsAndSources() throws Exception {
+        long first = createFixture("/api/v1/villages", Map.of("currentNameAr", "Comparison fixture A", "governorate", "Test"));
+        long second = createFixture("/api/v1/villages", Map.of("currentNameAr", "Comparison fixture B", "governorate", "Test"));
+        addPopulation(first, 1920, 0);
+        addPopulation(second, 1920, 100);
+        addPopulation(first, 1930, 12);
+        String path = "/api/v1/villages/population-comparison";
+        mockMvc.perform(get(path).param("firstVillageId", Long.toString(first)).param("secondVillageId", Long.toString(second)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.growth").doesNotExist());
+
+        addPopulation(first, 1940, 30);
+        addPopulation(second, 1940, 150);
+        mockMvc.perform(get(path).param("firstVillageId", Long.toString(first)).param("secondVillageId", Long.toString(second)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.years[0].first.source").value("Test census"))
+                .andExpect(jsonPath("$.years[1].year").value(1930))
+                .andExpect(jsonPath("$.years[1].second").doesNotExist())
+                .andExpect(jsonPath("$.growth.fromYear").value(1920))
+                .andExpect(jsonPath("$.growth.toYear").value(1940))
+                .andExpect(jsonPath("$.growth.first.populationChange").value(30))
+                .andExpect(jsonPath("$.growth.first.percentChange").doesNotExist())
+                .andExpect(jsonPath("$.growth.second.percentChange").value(50.0));
+        mockMvc.perform(get(path).param("firstVillageId", Long.toString(first)).param("secondVillageId", Long.toString(first)))
+                .andExpect(status().isBadRequest());
+    }
+
+    private long addPopulation(long villageId, int year, int value) throws Exception {
+        return createFixture("/api/v1/population-records", Map.of("villageId", villageId,
+                "referenceYear", year, "populationValue", value, "sourceInformation", "Test census"));
+    }
+
+    private long createFixture(String path, Map<String, ?> fields) throws Exception {
+        return readId(mockMvc.perform(post(path).with(user("reviewer").roles("ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(fields)))
+                .andExpect(status().isCreated()).andReturn());
+    }
+
+    private long readId(MvcResult result) throws Exception {
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
     }
 
     @Test
@@ -178,6 +284,6 @@ class QaryatiApiIntegrationTest {
         mockMvc.perform(get("/api/v1/villages/stats/governorates"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", not(empty())))
-                .andExpect(jsonPath("$[0].governorate").value("القدس"));
+                .andExpect(jsonPath("$[*].governorate", hasItem("القدس")));
     }
 }

@@ -17,8 +17,6 @@ spring:
     enabled: false
 
 qaryati:
-  cli:
-    enabled: false
   rate-limit:
     enabled: true
     requests-per-minute: 500

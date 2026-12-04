@@ -1,5 +1,7 @@
 package com.qaryati.dto;
 
+import com.qaryati.service.Coordinates;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import java.time.LocalDateTime;
 
@@ -13,6 +15,11 @@ public class VillageResponseDto {
     private String administrativeAffiliation;
     private Double latitude;
     private Double longitude;
+    @Schema(
+            description = "OpenStreetMap / Nominatim attribution for geographic coordinates",
+            example = Coordinates.OSM_ATTRIBUTION
+    )
+    private String geolocationAttribution;
     private String locationDescription;
     private Integer elevation;
     private Double landArea;

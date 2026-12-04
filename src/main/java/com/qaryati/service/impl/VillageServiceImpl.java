@@ -6,6 +6,7 @@ import com.qaryati.exception.ResourceNotFoundException;
 import com.qaryati.mapper.VillageMapper;
 import com.qaryati.repository.VillageRawSqlRepository;
 import com.qaryati.repository.VillageRepository;
+import com.qaryati.service.Coordinates;
 import com.qaryati.service.GeolocationService;
 import com.qaryati.service.VillageService;
 import com.qaryati.specification.VillageSpecification;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -36,19 +38,20 @@ public class VillageServiceImpl implements VillageService {
     public VillageResponseDto createVillage(VillageRequestDto requestDto) {
         Village village = villageMapper.toEntity(requestDto);
 
+        String attribution = null;
         if (!hasCoordinates(village)) {
-            resolveCoordinates(village);
+            attribution = resolveCoordinates(village).orElse(null);
         }
 
         Village savedVillage = villageRepository.save(village);
-        return villageMapper.toDto(savedVillage);
+        return toAttributedDto(savedVillage, attribution);
     }
 
     @Override
     @Transactional(readOnly = true)
     @Cacheable(value = "villages", key = "#id")
     public VillageResponseDto getVillageById(Long id) {
-        return villageMapper.toDto(findVillage(id));
+        return toAttributedDto(findVillage(id), null);
     }
 
     @Override
@@ -56,7 +59,7 @@ public class VillageServiceImpl implements VillageService {
     public Page<VillageResponseDto> getAllVillages(String search, String governorate, Pageable pageable) {
         Specification<Village> spec = VillageSpecification.filterAndSearch(search, governorate);
         return villageRepository.findAll(spec, pageable)
-                .map(villageMapper::toDto);
+                .map(village -> toAttributedDto(village, null));
     }
 
     @Override
@@ -70,17 +73,18 @@ public class VillageServiceImpl implements VillageService {
 
         villageMapper.updateEntityFromDto(requestDto, village);
 
+        String attribution = null;
         if (!hasCoordinates(village)) {
             if (!nameChanged && previousLatitude != null && previousLongitude != null) {
                 village.setLatitude(previousLatitude);
                 village.setLongitude(previousLongitude);
             } else {
-                resolveCoordinates(village);
+                attribution = resolveCoordinates(village).orElse(null);
             }
         }
 
         Village updatedVillage = villageRepository.save(village);
-        return villageMapper.toDto(updatedVillage);
+        return toAttributedDto(updatedVillage, attribution);
     }
 
     @Override
@@ -123,11 +127,23 @@ public class VillageServiceImpl implements VillageService {
         return village.getLatitude() != null && village.getLongitude() != null;
     }
 
-    private void resolveCoordinates(Village village) {
-        geolocationService.getCoordinates(village.getCurrentNameAr())
-                .ifPresent(coords -> {
+    private Optional<String> resolveCoordinates(Village village) {
+        return geolocationService.getCoordinates(village.getCurrentNameAr())
+                .map(coords -> {
                     village.setLatitude(coords.latitude());
                     village.setLongitude(coords.longitude());
+                    return coords.attribution();
                 });
+    }
+
+    private VillageResponseDto toAttributedDto(Village village, String resolvedAttribution) {
+        VillageResponseDto dto = villageMapper.toDto(village);
+        if (dto != null && hasCoordinates(village)) {
+            dto.setGeolocationAttribution(
+                    resolvedAttribution != null && !resolvedAttribution.isBlank()
+                            ? resolvedAttribution
+                            : Coordinates.OSM_ATTRIBUTION);
+        }
+        return dto;
     }
 }

@@ -1,0 +1,2794 @@
+openapi: 3.0.1
+info:
+  title: Qaryati - Palestinian Villages Knowledge Platform API
+  description: "API-centric backend platform for organizing reliable, structured information\
+    \ about Palestinian villages, historical names, population records, heritage landmarks,\
+    \ agriculture, public facilities, and peer-reviewed corrections. Public read endpoints\
+    \ and POST /api/v1/auth/login require no authentication. Write, correction-submission,\
+    \ and ADMIN endpoints require a Bearer JWT token (security scheme: bearerAuth).\
+    \ All /api/** responses include X-Correlation-Id, X-RateLimit-Limit, and X-RateLimit-Remaining\
+    \ headers."
+  contact:
+    name: Qaryati Engineering Team
+  version: v1.0.0
+servers:
+- url: http://localhost:8080
+  description: Local development / Docker Compose server
+tags:
+- name: Landmarks & Heritage
+  description: "Heritage sites, archaeological locations, springs, religious sites,\
+    \ and viewpoints"
+- name: Public Facilities
+  description: "Supporting context for schools, clinics, libraries, community centers,\
+    \ parks, and sports facilities"
+- name: Villages
+  description: "Village identity, geography, analytics, population comparison, and\
+    \ spatial search APIs"
+- name: Population Records
+  description: Historical and census population records per village with source provenance
+- name: Authentication
+  description: JWT authentication and bearer token issuance
+- name: Historical Events
+  description: Village timeline entries and historical events with source provenance
+- name: Agriculture & Local Economy
+  description: "Agricultural products, crops, traditional crafts, and local industries"
+- name: Village Names
+  description: Historical and alternative Arabic/English names for Palestinian villages
+- name: Village Corrections
+  description: Peer-reviewed correction workflow for historical event years and population
+    counts
+paths:
+  /api/v1/villages/{id}:
+    get:
+      tags:
+      - Villages
+      summary: Get village by ID
+      description: "Retrieves structured identity, administrative affiliation, geography,\
+        \ and historical overview for a village. Public endpoint."
+      operationId: getVillageById
+      parameters:
+      - name: id
+        in: path
+        description: Unique identifier of the village
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      responses:
+        "200":
+          description: Village found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VillageResponseDto"
+        "404":
+          description: Village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Invalid village ID format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+    put:
+      tags:
+      - Villages
+      summary: Update an existing village
+      description: Updates an existing village record and resolves OpenStreetMap coordinates
+        when the village name changes and coordinates are omitted. Requires authentication
+        (USER or ADMIN).
+      operationId: updateVillage
+      parameters:
+      - name: id
+        in: path
+        description: Unique identifier of the village
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VillageRequestDto"
+        required: true
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Validation failed or malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: Village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "200":
+          description: Village updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VillageResponseDto"
+        "409":
+          description: Update conflicts with existing data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+    delete:
+      tags:
+      - Villages
+      summary: Delete a village (ADMIN only)
+      description: Permanently deletes a village and its associated records. Requires
+        ADMIN role.
+      operationId: deleteVillage
+      parameters:
+      - name: id
+        in: path
+        description: Unique identifier of the village
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: Village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "204":
+          description: Village deleted successfully
+        "403":
+          description: Insufficient permissions - ADMIN role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/public-facilities/{id}:
+    put:
+      tags:
+      - Public Facilities
+      summary: Update a public facility
+      description: Updates an existing public facility record. Requires authentication
+        (USER or ADMIN).
+      operationId: updatePublicFacility
+      parameters:
+      - name: id
+        in: path
+        description: Unique identifier of the public facility
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicFacilityRequestDto"
+        required: true
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Validation failed or malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "200":
+          description: Public facility updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicFacilityResponseDto"
+        "404":
+          description: Public facility or referenced village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+    delete:
+      tags:
+      - Public Facilities
+      summary: Delete a public facility (ADMIN only)
+      description: Deletes a public facility record by ID. Requires ADMIN role.
+      operationId: deletePublicFacility
+      parameters:
+      - name: id
+        in: path
+        description: Unique identifier of the public facility
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      responses:
+        "404":
+          description: Public facility not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "204":
+          description: Public facility deleted successfully
+        "403":
+          description: Insufficient permissions - ADMIN role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/population-records/{id}:
+    put:
+      tags:
+      - Population Records
+      summary: Update a population record (ADMIN only)
+      description: Updates an existing population record. Requires ADMIN role; non-admin
+        contributors must submit a correction via POST /api/v1/corrections.
+      operationId: updatePopulationRecord
+      parameters:
+      - name: id
+        in: path
+        description: Unique identifier of the population record
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PopulationRecordRequestDto"
+        required: true
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: Population record or referenced village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "200":
+          description: Population record updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PopulationRecordResponseDto"
+        "400":
+          description: Validation failed or malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "409":
+          description: Duplicate village/year combination or concurrent update conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: Insufficient permissions - ADMIN role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+    delete:
+      tags:
+      - Population Records
+      summary: Delete a population record (ADMIN only)
+      description: Deletes a population record by ID. Requires ADMIN role.
+      operationId: deletePopulationRecord
+      parameters:
+      - name: id
+        in: path
+        description: Unique identifier of the population record
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "204":
+          description: Population record deleted successfully
+        "404":
+          description: Population record not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: Insufficient permissions - ADMIN role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/landmarks/{id}:
+    put:
+      tags:
+      - Landmarks & Heritage
+      summary: Update a landmark
+      description: Updates an existing landmark or heritage site record. Requires
+        authentication (USER or ADMIN).
+      operationId: updateLandmark
+      parameters:
+      - name: id
+        in: path
+        description: Unique identifier of the landmark
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LandmarkRequestDto"
+        required: true
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Validation failed or malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: Landmark or referenced village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "200":
+          description: Landmark updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LandmarkResponseDto"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+    delete:
+      tags:
+      - Landmarks & Heritage
+      summary: Delete a landmark (ADMIN only)
+      description: Deletes a landmark record by ID. Requires ADMIN role.
+      operationId: deleteLandmark
+      parameters:
+      - name: id
+        in: path
+        description: Unique identifier of the landmark
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "204":
+          description: Landmark deleted successfully
+        "404":
+          description: Landmark not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: Insufficient permissions - ADMIN role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/historical-events/{id}:
+    put:
+      tags:
+      - Historical Events
+      summary: Update a historical event (ADMIN only)
+      description: Updates an existing historical event entry. Requires ADMIN role;
+        non-admin contributors must submit a correction via POST /api/v1/corrections.
+      operationId: updateHistoricalEvent
+      parameters:
+      - name: id
+        in: path
+        description: Unique identifier of the historical event
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HistoricalEventRequestDto"
+        required: true
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Validation failed or malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "409":
+          description: Concurrent update conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: Historical event or referenced village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "200":
+          description: Historical event updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoricalEventResponseDto"
+        "403":
+          description: Insufficient permissions - ADMIN role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+    delete:
+      tags:
+      - Historical Events
+      summary: Delete a historical event (ADMIN only)
+      description: Deletes a historical event record by ID. Requires ADMIN role.
+      operationId: deleteHistoricalEvent
+      parameters:
+      - name: id
+        in: path
+        description: Unique identifier of the historical event
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      responses:
+        "404":
+          description: Historical event not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "204":
+          description: Historical event deleted successfully
+        "403":
+          description: Insufficient permissions - ADMIN role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/economy-items/{id}:
+    put:
+      tags:
+      - Agriculture & Local Economy
+      summary: Update an agricultural or economy item
+      description: Updates an existing agricultural or economic item record. Requires
+        authentication (USER or ADMIN).
+      operationId: updateEconomyItem
+      parameters:
+      - name: id
+        in: path
+        description: Unique identifier of the economy item
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EconomyItemRequestDto"
+        required: true
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Validation failed or malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: Economy item or referenced village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "200":
+          description: Economy item updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EconomyItemResponseDto"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+    delete:
+      tags:
+      - Agriculture & Local Economy
+      summary: Delete an economy item (ADMIN only)
+      description: Deletes an economy item record by ID. Requires ADMIN role.
+      operationId: deleteEconomyItem
+      parameters:
+      - name: id
+        in: path
+        description: Unique identifier of the economy item
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: Economy item not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "204":
+          description: Economy item deleted successfully
+        "403":
+          description: Insufficient permissions - ADMIN role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/corrections/{id}/decision:
+    put:
+      tags:
+      - Village Corrections
+      summary: Approve or reject a correction proposal (ADMIN only)
+      description: Approves and applies a pending correction (verifying optimistic
+        lock version) or rejects it with a required reason note. Requires ADMIN role.
+      operationId: decide
+      parameters:
+      - name: id
+        in: path
+        description: Unique identifier of the correction proposal
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Review"
+        required: true
+      responses:
+        "400":
+          description: Validation failed or missing rejection reason
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "200":
+          description: Correction decision recorded successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CorrectionDto"
+        "404":
+          description: Correction proposal not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: Insufficient permissions - ADMIN role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "409":
+          description: Correction already reviewed or target record changed since
+            submission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/villages:
+    get:
+      tags:
+      - Villages
+      summary: "List, filter, search, and sort villages"
+      description: Returns a paginated list of villages supporting search by Arabic/English/affiliation
+        name and filtering by governorate. Public endpoint.
+      operationId: getAllVillages
+      parameters:
+      - name: search
+        in: query
+        description: "Optional free-text search across Arabic name, English name,\
+          \ or administrative affiliation"
+        required: false
+        schema:
+          type: string
+      - name: governorate
+        in: query
+        description: Optional governorate filter
+        required: false
+        schema:
+          type: string
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema:
+          minimum: 0
+          type: integer
+          default: 0
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema:
+          minimum: 1
+          type: integer
+          default: 20
+      - name: sort
+        in: query
+        description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        "400":
+          description: Invalid query or pagination parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "200":
+          description: Paginated list of villages retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagedModel"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+    post:
+      tags:
+      - Villages
+      summary: Create a new village
+      description: Creates a village record and resolves geographic coordinates from
+        OpenStreetMap Nominatim when latitude/longitude are omitted. Requires authentication
+        (USER or ADMIN).
+      operationId: createVillage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VillageRequestDto"
+        required: true
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Validation failed or malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "409":
+          description: Village conflicts with existing data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "201":
+          description: Village created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VillageResponseDto"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/village-names:
+    post:
+      tags:
+      - Village Names
+      summary: Add a historical or alternative village name
+      description: Associates a historical or alternative name with an existing village.
+        Requires authentication (USER or ADMIN).
+      operationId: addVillageName
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VillageNameRequestDto"
+        required: true
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: Referenced village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Validation failed or malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "201":
+          description: Village name created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VillageNameResponseDto"
+        "409":
+          description: Village name conflicts with existing data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/public-facilities:
+    post:
+      tags:
+      - Public Facilities
+      summary: Add a public facility to a village
+      description: Creates a new public facility entry for an existing village. Requires
+        authentication (USER or ADMIN).
+      operationId: addPublicFacility
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicFacilityRequestDto"
+        required: true
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: Referenced village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "201":
+          description: Public facility created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicFacilityResponseDto"
+        "400":
+          description: Validation failed or malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/population-records:
+    post:
+      tags:
+      - Population Records
+      summary: Add a population record to a village
+      description: Records a population count for a village and reference year. Only
+        one record per village and reference year is allowed. Requires authentication
+        (USER or ADMIN).
+      operationId: addPopulationRecord
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PopulationRecordRequestDto"
+        required: true
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: Referenced village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Validation failed or malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "409":
+          description: A population record already exists for this village and reference
+            year
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "201":
+          description: Population record created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PopulationRecordResponseDto"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/landmarks:
+    post:
+      tags:
+      - Landmarks & Heritage
+      summary: Add a landmark or heritage site to a village
+      description: Creates a new landmark or heritage site entry for an existing village.
+        Requires authentication (USER or ADMIN).
+      operationId: addLandmark
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LandmarkRequestDto"
+        required: true
+      responses:
+        "201":
+          description: Landmark created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LandmarkResponseDto"
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: Referenced village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Validation failed or malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/historical-events:
+    post:
+      tags:
+      - Historical Events
+      summary: Add a historical event to a village timeline
+      description: Adds a documented historical event to a village's chronological
+        timeline. Requires authentication (USER or ADMIN).
+      operationId: addHistoricalEvent
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HistoricalEventRequestDto"
+        required: true
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: Referenced village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Validation failed or malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "201":
+          description: Historical event created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoricalEventResponseDto"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/economy-items:
+    post:
+      tags:
+      - Agriculture & Local Economy
+      summary: Add an agricultural or economic item to a village
+      description: "Creates a new agricultural product, traditional craft, or local\
+        \ economy item for an existing village. Requires authentication (USER or ADMIN)."
+      operationId: addEconomyItem
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EconomyItemRequestDto"
+        required: true
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: Referenced village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Validation failed or malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "201":
+          description: Economy item created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EconomyItemResponseDto"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/corrections:
+    post:
+      tags:
+      - Village Corrections
+      summary: Submit a data correction proposal
+      description: Submits a proposed correction to a historical event year or population
+        record count with an HTTP/HTTPS evidence URL. Requires authentication (USER
+        or ADMIN).
+      operationId: submit
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Submission"
+        required: true
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "201":
+          description: Correction proposal created with PENDING status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CorrectionDto"
+        "404":
+          description: Target historical event or population record not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: "Validation failed, invalid evidence URL, out-of-range value,\
+            \ or unchanged value"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/auth/login:
+    post:
+      tags:
+      - Authentication
+      summary: Authenticate and obtain a JWT token
+      description: Validates username and password credentials and returns a signed
+        Bearer JWT token with the user's username and role. Public endpoint; no authentication
+        required.
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthRequestDto"
+        required: true
+      responses:
+        "400":
+          description: Validation failed or malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "200":
+          description: Authentication succeeded and JWT token issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponseDto"
+        "401":
+          description: Invalid username or password
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+  /api/v1/villages/{id}/nearby:
+    get:
+      tags:
+      - Villages
+      summary: Find nearby villages within radius (Raw SQL Haversine)
+      description: Uses native SQL trigonometric Haversine calculation to find nearby
+        villages within radiusKm kilometers. Public endpoint.
+      operationId: getNearbyVillages
+      parameters:
+      - name: id
+        in: path
+        description: Unique identifier of the origin village
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      - name: radiusKm
+        in: query
+        description: Search radius in kilometers
+        required: false
+        schema:
+          type: number
+          format: double
+          default: 15.0
+        example: 15.0
+      responses:
+        "200":
+          description: Nearby villages retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/NearbyVillageDto"
+        "400":
+          description: Invalid village ID or radius parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: Village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+  /api/v1/villages/{id}/analytics:
+    get:
+      tags:
+      - Villages
+      summary: Get village aggregated analytics (Raw SQL)
+      description: Returns native SQL aggregations including latest population and
+        counts of related knowledge entities for a village. Public endpoint.
+      operationId: getVillageAnalytics
+      parameters:
+      - name: id
+        in: path
+        description: Unique identifier of the village
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      responses:
+        "200":
+          description: Village analytics retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VillageAnalyticsDto"
+        "404":
+          description: Village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Invalid village ID format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+  /api/v1/villages/stats/governorates:
+    get:
+      tags:
+      - Villages
+      summary: Get statistics grouped by governorate (Raw SQL)
+      description: "Aggregates village count, total landmarks, and latest population\
+        \ sum per governorate using native SQL. Public endpoint."
+      operationId: getGovernorateStatistics
+      responses:
+        "200":
+          description: Governorate statistics retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GovernorateStatsDto"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+  /api/v1/villages/population-comparison:
+    get:
+      tags:
+      - Villages
+      summary: Compare recorded populations of two villages
+      description: Compares chronological population records and overlapping growth
+        metrics between two distinct villages. Public endpoint.
+      operationId: comparePopulation
+      parameters:
+      - name: firstVillageId
+        in: query
+        description: ID of the first village to compare
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      - name: secondVillageId
+        in: query
+        description: ID of the second village to compare
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 2
+      responses:
+        "404":
+          description: One or both villages were not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "200":
+          description: Population comparison computed successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PopulationComparisonDto"
+        "400":
+          description: Invalid query parameters or identical village IDs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+  /api/v1/village-names/village/{villageId}:
+    get:
+      tags:
+      - Village Names
+      summary: Get all names for a village
+      description: Retrieves all recorded historical and alternative names for the
+        specified village. Public endpoint.
+      operationId: getNamesByVillageId
+      parameters:
+      - name: villageId
+        in: path
+        description: Unique identifier of the village
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      responses:
+        "404":
+          description: Village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "200":
+          description: Village names retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/VillageNameResponseDto"
+        "400":
+          description: Invalid village ID format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+  /api/v1/public-facilities/village/{villageId}:
+    get:
+      tags:
+      - Public Facilities
+      summary: Get all public facilities for a village
+      description: Retrieves all public facilities recorded for the specified village.
+        Public endpoint.
+      operationId: getFacilitiesByVillageId
+      parameters:
+      - name: villageId
+        in: path
+        description: Unique identifier of the village
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      responses:
+        "404":
+          description: Village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "200":
+          description: Public facilities retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PublicFacilityResponseDto"
+        "400":
+          description: Invalid village ID format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+  /api/v1/population-records/village/{villageId}:
+    get:
+      tags:
+      - Population Records
+      summary: Get population records for a village
+      description: Retrieves all population records for the specified village ordered
+        by reference year descending. Public endpoint.
+      operationId: getRecordsByVillageId
+      parameters:
+      - name: villageId
+        in: path
+        description: Unique identifier of the village
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      responses:
+        "200":
+          description: Population records retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PopulationRecordResponseDto"
+        "404":
+          description: Village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Invalid village ID format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+  /api/v1/landmarks/village/{villageId}:
+    get:
+      tags:
+      - Landmarks & Heritage
+      summary: Get all landmarks for a village
+      description: Retrieves all landmarks and heritage sites associated with the
+        specified village. Public endpoint.
+      operationId: getLandmarksByVillageId
+      parameters:
+      - name: villageId
+        in: path
+        description: Unique identifier of the village
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      responses:
+        "200":
+          description: Landmarks retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LandmarkResponseDto"
+        "404":
+          description: Village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Invalid village ID format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+  /api/v1/historical-events/village/{villageId}:
+    get:
+      tags:
+      - Historical Events
+      summary: Get chronological historical events for a village
+      description: Retrieves all historical events for the specified village ordered
+        chronologically by event year ascending. Public endpoint.
+      operationId: getEventsByVillageId
+      parameters:
+      - name: villageId
+        in: path
+        description: Unique identifier of the village
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      responses:
+        "404":
+          description: Village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Invalid village ID format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "200":
+          description: Historical events retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HistoricalEventResponseDto"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+  /api/v1/economy-items/village/{villageId}:
+    get:
+      tags:
+      - Agriculture & Local Economy
+      summary: Get all agricultural and economy items for a village
+      description: "Retrieves all agricultural products, crops, crafts, and local\
+        \ economy items for the specified village. Public endpoint."
+      operationId: getEconomyItemsByVillageId
+      parameters:
+      - name: villageId
+        in: path
+        description: Unique identifier of the village
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      responses:
+        "404":
+          description: Village not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Invalid village ID format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "200":
+          description: Economy items retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EconomyItemResponseDto"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+  /api/v1/corrections/review:
+    get:
+      tags:
+      - Village Corrections
+      summary: List corrections in the review queue (ADMIN only)
+      description: "Returns a paginated review queue of correction proposals, optionally\
+        \ filtered by status. Requires ADMIN role."
+      operationId: queue
+      parameters:
+      - name: status
+        in: query
+        description: "Optional correction status filter (PENDING, APPROVED, REJECTED)"
+        required: false
+        schema:
+          type: string
+          enum:
+          - PENDING
+          - APPROVED
+          - REJECTED
+      - name: page
+        in: query
+        description: Zero-based page index
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+        example: 0
+      responses:
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Invalid status or page parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "200":
+          description: Correction review queue retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagedModelCorrectionDto"
+        "403":
+          description: Insufficient permissions - ADMIN role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/corrections/mine:
+    get:
+      tags:
+      - Village Corrections
+      summary: List corrections submitted by the current user
+      description: "Returns a paginated list of correction proposals submitted by\
+        \ the authenticated user, sorted newest first. Requires authentication (USER\
+        \ or ADMIN)."
+      operationId: mine
+      parameters:
+      - name: page
+        in: query
+        description: Zero-based page index
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+        example: 0
+      responses:
+        "200":
+          description: User correction proposals retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagedModelCorrectionDto"
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "400":
+          description: Invalid page parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/village-names/{id}:
+    delete:
+      tags:
+      - Village Names
+      summary: Delete a village name (ADMIN only)
+      description: Deletes a historical or alternative village name record by ID.
+        Requires ADMIN role.
+      operationId: deleteVillageName
+      parameters:
+      - name: id
+        in: path
+        description: Unique identifier of the village name record
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      responses:
+        "404":
+          description: Village name not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "401":
+          description: Authentication required or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "204":
+          description: Village name deleted successfully
+        "403":
+          description: Insufficient permissions - ADMIN role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          description: Too Many Requests - Client exceeded the configured per-minute
+            rate limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "500":
+          description: Internal Server Error - An unexpected server error occurred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security:
+      - bearerAuth: []
+components:
+  schemas:
+    VillageRequestDto:
+      required:
+      - currentNameAr
+      - governorate
+      type: object
+      properties:
+        currentNameAr:
+          type: string
+        currentNameEn:
+          type: string
+        meaningOrOrigin:
+          type: string
+        governorate:
+          type: string
+        administrativeAffiliation:
+          type: string
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        locationDescription:
+          type: string
+        elevation:
+          type: integer
+          format: int32
+        landArea:
+          type: number
+          format: double
+        nearbyLocations:
+          type: string
+        historicalOverview:
+          type: string
+        culturalCharacteristics:
+          type: string
+    ApiErrorResponse:
+      required:
+      - message
+      - status
+      - timestamp
+      type: object
+      properties:
+        timestamp:
+          type: string
+          description: Server timestamp when the error occurred (ISO-8601 local date-time)
+          format: date-time
+        status:
+          type: integer
+          description: HTTP status code
+          format: int32
+          example: 400
+        message:
+          type: string
+          description: Human-readable error description
+          example: Validation failed
+        errors:
+          type: object
+          additionalProperties:
+            type: string
+            description: Field-level validation error messages (present on 400 validation
+              failures)
+            nullable: true
+            example: "{\"currentNameAr\":\"Current Arabic name is required\"}"
+          description: Field-level validation error messages (present on 400 validation
+            failures)
+          nullable: true
+          example:
+            currentNameAr: Current Arabic name is required
+        correlationId:
+          type: string
+          description: Request correlation identifier (present on 429 rate-limit responses)
+          nullable: true
+          example: 550e8400-e29b-41d4-a716-446655440000
+      description: Standard error payload returned by GlobalExceptionHandler and RequestTracingAndRateLimitFilter
+    VillageResponseDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        currentNameAr:
+          type: string
+        currentNameEn:
+          type: string
+        meaningOrOrigin:
+          type: string
+        governorate:
+          type: string
+        administrativeAffiliation:
+          type: string
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        geolocationAttribution:
+          type: string
+          description: OpenStreetMap / Nominatim attribution for geographic coordinates
+          example: "Data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)"
+        locationDescription:
+          type: string
+        elevation:
+          type: integer
+          format: int32
+        landArea:
+          type: number
+          format: double
+        nearbyLocations:
+          type: string
+        historicalOverview:
+          type: string
+        culturalCharacteristics:
+          type: string
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastModifiedBy:
+          type: string
+        lastModifiedAt:
+          type: string
+          format: date-time
+    PublicFacilityRequestDto:
+      required:
+      - facilityType
+      - name
+      - villageId
+      type: object
+      properties:
+        villageId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        facilityType:
+          type: string
+        description:
+          type: string
+    PublicFacilityResponseDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        villageId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        facilityType:
+          type: string
+        description:
+          type: string
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastModifiedBy:
+          type: string
+        lastModifiedAt:
+          type: string
+          format: date-time
+    PopulationRecordRequestDto:
+      required:
+      - populationValue
+      - referenceYear
+      - sourceInformation
+      - villageId
+      type: object
+      properties:
+        villageId:
+          type: integer
+          format: int64
+        populationValue:
+          minimum: 0
+          type: integer
+          format: int32
+        referenceYear:
+          maximum: 2100
+          minimum: 1800
+          type: integer
+          format: int32
+        sourceInformation:
+          type: string
+    PopulationRecordResponseDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        villageId:
+          type: integer
+          format: int64
+        populationValue:
+          type: integer
+          format: int32
+        referenceYear:
+          type: integer
+          format: int32
+        sourceInformation:
+          type: string
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    LandmarkRequestDto:
+      required:
+      - category
+      - name
+      - villageId
+      type: object
+      properties:
+        villageId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        category:
+          type: string
+        description:
+          type: string
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        sourceReference:
+          type: string
+    LandmarkResponseDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        villageId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        category:
+          type: string
+        description:
+          type: string
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        sourceReference:
+          type: string
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastModifiedBy:
+          type: string
+        lastModifiedAt:
+          type: string
+          format: date-time
+    HistoricalEventRequestDto:
+      required:
+      - title
+      - villageId
+      type: object
+      properties:
+        villageId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        eventYear:
+          type: integer
+          format: int32
+        period:
+          type: string
+        description:
+          type: string
+        sourceReference:
+          type: string
+    HistoricalEventResponseDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        villageId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        eventYear:
+          type: integer
+          format: int32
+        period:
+          type: string
+        description:
+          type: string
+        sourceReference:
+          type: string
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastModifiedBy:
+          type: string
+        lastModifiedAt:
+          type: string
+          format: date-time
+    EconomyItemRequestDto:
+      required:
+      - category
+      - name
+      - villageId
+      type: object
+      properties:
+        villageId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        category:
+          type: string
+        description:
+          type: string
+    EconomyItemResponseDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        villageId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        category:
+          type: string
+        description:
+          type: string
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastModifiedBy:
+          type: string
+        lastModifiedAt:
+          type: string
+          format: date-time
+    Review:
+      required:
+      - decision
+      type: object
+      properties:
+        decision:
+          type: string
+          enum:
+          - APPROVE
+          - REJECT
+        note:
+          maxLength: 500
+          minLength: 0
+          type: string
+    CorrectionDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        villageId:
+          type: integer
+          format: int64
+        targetId:
+          type: integer
+          format: int64
+        targetLabel:
+          type: string
+        field:
+          type: string
+          enum:
+          - EVENT_YEAR
+          - POPULATION_COUNT
+        previousValue:
+          type: integer
+          format: int32
+        proposedValue:
+          type: integer
+          format: int32
+        evidenceUrl:
+          type: string
+        submittedBy:
+          type: string
+        submittedAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - PENDING
+          - APPROVED
+          - REJECTED
+        reviewedBy:
+          type: string
+        reviewedAt:
+          type: string
+          format: date-time
+        reviewNote:
+          type: string
+    VillageNameRequestDto:
+      required:
+      - name
+      - villageId
+      type: object
+      properties:
+        villageId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        language:
+          type: string
+        nameType:
+          type: string
+        historicalContext:
+          type: string
+    VillageNameResponseDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        villageId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        language:
+          type: string
+        nameType:
+          type: string
+        historicalContext:
+          type: string
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    Submission:
+      required:
+      - evidenceUrl
+      - field
+      - proposedValue
+      - targetId
+      type: object
+      properties:
+        field:
+          type: string
+          enum:
+          - EVENT_YEAR
+          - POPULATION_COUNT
+        targetId:
+          type: integer
+          format: int64
+        proposedValue:
+          type: integer
+          format: int32
+        evidenceUrl:
+          maxLength: 500
+          minLength: 0
+          type: string
+    AuthRequestDto:
+      required:
+      - password
+      - username
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+    AuthResponseDto:
+      type: object
+      properties:
+        token:
+          type: string
+        username:
+          type: string
+        role:
+          type: string
+    PageMetadata:
+      type: object
+      properties:
+        size:
+          type: integer
+          format: int64
+        number:
+          type: integer
+          format: int64
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int64
+    PagedModel:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            type: object
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+    NearbyVillageDto:
+      type: object
+      properties:
+        villageId:
+          type: integer
+          format: int64
+        currentNameAr:
+          type: string
+        currentNameEn:
+          type: string
+        governorate:
+          type: string
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        distanceKm:
+          type: number
+          format: double
+    VillageAnalyticsDto:
+      type: object
+      properties:
+        villageId:
+          type: integer
+          format: int64
+        currentNameAr:
+          type: string
+        currentNameEn:
+          type: string
+        governorate:
+          type: string
+        latestPopulation:
+          type: integer
+          format: int32
+        latestPopulationYear:
+          type: integer
+          format: int32
+        historicalNamesCount:
+          type: integer
+          format: int64
+        historicalEventsCount:
+          type: integer
+          format: int64
+        landmarksCount:
+          type: integer
+          format: int64
+        economyItemsCount:
+          type: integer
+          format: int64
+        publicFacilitiesCount:
+          type: integer
+          format: int64
+    GovernorateStatsDto:
+      type: object
+      properties:
+        governorate:
+          type: string
+        villagesCount:
+          type: integer
+          format: int64
+        totalLandmarksCount:
+          type: integer
+          format: int64
+        totalLatestPopulation:
+          type: integer
+          format: int64
+    Change:
+      type: object
+      properties:
+        populationChange:
+          type: integer
+          format: int64
+        percentChange:
+          type: number
+    Growth:
+      type: object
+      properties:
+        fromYear:
+          type: integer
+          format: int32
+        toYear:
+          type: integer
+          format: int32
+        first:
+          $ref: "#/components/schemas/Change"
+        second:
+          $ref: "#/components/schemas/Change"
+    PopulationComparisonDto:
+      type: object
+      properties:
+        first:
+          $ref: "#/components/schemas/Village"
+        second:
+          $ref: "#/components/schemas/Village"
+        years:
+          type: array
+          items:
+            $ref: "#/components/schemas/Year"
+        growth:
+          $ref: "#/components/schemas/Growth"
+    Reading:
+      type: object
+      properties:
+        population:
+          type: integer
+          format: int32
+        source:
+          type: string
+    Village:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        nameAr:
+          type: string
+        nameEn:
+          type: string
+    Year:
+      type: object
+      properties:
+        year:
+          type: integer
+          format: int32
+        first:
+          $ref: "#/components/schemas/Reading"
+        second:
+          $ref: "#/components/schemas/Reading"
+    PagedModelCorrectionDto:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/CorrectionDto"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+  securitySchemes:
+    bearerAuth:
+      type: http
+      description: Provide the JWT token obtained from POST /api/v1/auth/login
+      name: bearerAuth
+      scheme: bearer
+      bearerFormat: JWT
