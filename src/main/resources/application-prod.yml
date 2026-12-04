@@ -9,8 +9,6 @@ logging:
     com.qaryati: INFO
 
 qaryati:
-  cli:
-    enabled: false
   rate-limit:
-    enabled: true
-    requests-per-minute: 200
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    requests-per-minute: ${RATE_LIMIT_RPM:200}
