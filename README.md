@@ -160,17 +160,19 @@ All endpoints live under `/api/v1` (UTF-8 JSON; `200`/`201`/`204`; `GET /api/v1/
 
 ## Performance & Caching
 
-- **Caching policy**: Caffeine (`maximumSize=1000, expireAfterWrite=24h`) caches `villages` by ID (evicted on create/update/delete) and `geolocations` by normalized place name. Paginated searches, analytics, and auth are intentionally uncached to avoid stale results.
-- **Bottleneck & Optimization**: k6 testing on a clean Docker Compose stack (100 seeded villages, explicit coordinates, rate limit off) showed repeated `GET /api/v1/villages/{id}` calls opened a read transaction and hit MySQL on every request. Enabling Caffeine reduced median detail p95 from **9.31 ms → 6.16 ms (-33.9%)**.
+- **Caching policy**: Caffeine (`maximumSize=1000, expireAfterWrite=24h`) caches `villages` by ID (evicted via `@CacheEvict` on create/update/delete) and `geolocations` by normalized place name. Paginated searches, analytics, and auth stay uncached to prevent stale results.
+- **Workload & setup**: Benchmarked with k6 2.4.0 against a fresh Docker Compose stack ([`k6/compose.yml`](k6/compose.yml), Temurin 23.0.2, MySQL 8.0.46, dedicated volume) seeded with 100 synthetic villages across 4 governorates. Fixtures and writes supply explicit coordinates (zero Nominatim geocoding calls), read workloads run before writes, and inbound rate limiting is disabled to isolate app/DB behavior.
+- **Bottleneck & optimization**: Repeated `GET /api/v1/villages/{id}` calls opened a read-only transaction and queried MySQL via JPA on every request (median `5.81 ms` avg / `9.31 ms` p95 at 20 VUs). Comparing Spring's `NoOpCache` (`none`) vs. `Caffeine` on the same JAR/DB across 3 alternating rounds (off/on, on/off, off/on; 5s warm-up each, verified via Actuator) cut median latency by **44.1% avg** and **33.9% p95**:
 
 | Scenario | Load Profile | Requests | Avg | p95 | Throughput | Errors |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| **Read-heavy** (list, Arabic search, gov stats) | 50 VUs, 60s ramp | 14,697 | 6.56 ms | 12.05 ms | 244.15 req/s | 0.00% |
-| **Authenticated writes** (login + create/update) | 25 VUs, 45s ramp | 2,181 | 30.52 ms | 45.79 ms | 47.50 req/s | 0.00% |
-| **Detail read — Cache off** (`NoOpCache`, median ×3) | 20 VUs, 30s | 10,629 | 5.81 ms | **9.31 ms** | 353.65 req/s | 0.00% |
-| **Detail read — Caffeine** (median ×3) | 20 VUs, 30s | 11,158 | 3.25 ms (-44.1%) | **6.16 ms (-33.9%)** | 371.42 req/s (+5.0%) | 0.00% |
+| **[Read-heavy](k6/results/read-heavy.json)** (list/sort, Arabic search, gov stats) | 50 VUs, 60s ramp, 300 ms pause | 14,697 | 6.56 ms | 12.05 ms | 244.15 req/s | 0.00% |
+| **[Authenticated writes](k6/results/write-authenticated.json)** (login + 1,090 create/update pairs) | 25 VUs, 45s ramp, 500 ms pause | 2,181 | 30.52 ms | 45.79 ms | 47.50 req/s | 0.00% |
+| **Detail read — Cache off** (`none`, median ×3: [R1](k6/results/detail-none-1.json)/[R2](k6/results/detail-none-2.json)/[R3](k6/results/detail-none-3.json)) | 20 VUs, 30s, 50 ms pause | 10,629 | **5.81 ms** | **9.31 ms** | 353.65 req/s | 0.00% |
+| **Detail read — Caffeine** (median ×3: [R1](k6/results/detail-caffeine-1.json)/[R2](k6/results/detail-caffeine-2.json)/[R3](k6/results/detail-caffeine-3.json)) | 20 VUs, 30s, 50 ms pause | 11,158 | **3.25 ms (-44.1%)** | **6.16 ms (-33.9%)** | 371.42 req/s (+5.0%) | 0.00% |
 
-Full methodology, round-by-round metrics, and reproduction script: [`docs/PERFORMANCE_REPORT.md`](docs/PERFORMANCE_REPORT.md) · Raw JSON results: [`k6/results`](https://github.com/AkramMusallam/QARYATI/tree/main-AKRAM-MUSALLAM/k6/results).
+- *3-round detail breakdown (Avg / p95)*: **Off** — R1 `5.81 / 9.31 ms`, R2 `5.73 / 9.23 ms`, R3 `5.93 / 10.19 ms`; **Caffeine** — R1 `3.25 / 5.61 ms`, R2 `3.06 / 6.16 ms`, R3 `3.44 / 6.28 ms`. Raw JSON results: [`k6/results/`](k6/results/) · [GitHub (`main-AKRAM-MUSALLAM`)](https://github.com/AkramMusallam/QARYATI/tree/main-AKRAM-MUSALLAM/k6/results).
+- **Reproduce**: Package the JAR (`.\mvnw.cmd -B -ntp package`), set `$env:K6_ADMIN_PASSWORD` to the seeded benchmark admin password documented in [`PasswordHashingTest.java`](src/test/java/com/qaryati/security/PasswordHashingTest.java), and run [`k6/run.ps1`](k6/run.ps1) (`.\k6\run.ps1 -JarPath target\AKRAM-1.0.0-SNAPSHOT.jar`). The runner uses an isolated Compose project on `127.0.0.1:18083`, writes summaries to `target/k6-results/`, and removes containers/volumes on exit.
 
 ## Architecture Decision Records
 
@@ -197,10 +199,10 @@ Full methodology, round-by-round metrics, and reproduction script: [`docs/PERFOR
 
 ## Bonus Features
 
-Optional extensions beyond mandatory backend scope (full walkthroughs & demo steps in [`docs/BONUS_FEATURES.md`](docs/BONUS_FEATURES.md)):
-- **Swing Desktop GUI (`src/main/java/com/qaryati/desktop`)**: Local `dev`-only English desktop client running in-process against the Spring Boot API (`prod`/Docker and `test` run strictly headless).
-- **Community Corrections (`V6`, `/api/v1/corrections`)**: Contributors submit evidence-backed population/event-year proposals (`evidenceUrl`); admins review and apply transactionally with `@Version` conflict checks.
-- **Population Comparison (`GET /api/v1/villages/population-comparison`)**: Public side-by-side timeline preserving `null` (no record) vs. `0` and computing shared-year absolute/percentage growth.
+Optional extensions integrated alongside the core REST backend:
+- **Swing Desktop GUI ([`src/main/java/com/qaryati/desktop`](src/main/java/com/qaryati/desktop))**: Local `dev`-only English desktop client (**Qaryati — Palestinian Village Archive**) running in-process against the Spring Boot API (`prod`/Docker and `test` profiles run strictly headless). Start MySQL (`docker compose up -d qaryati-db`) and launch [`QaryatiApplication.main()`](src/main/java/com/qaryati/QaryatiApplication.java) (or `.\mvnw.cmd spring-boot:run`) to browse village profiles, statistics, nearby villages, and population comparisons, or sign in to manage records and corrections within role permissions.
+- **Community Corrections Workflow ([`V6__Add_Correction_Workflow.sql`](src/main/resources/db/migration/V6__Add_Correction_Workflow.sql), `/api/v1/corrections/**`)**: Signed-in contributors submit evidence-backed (`http`/`https` `evidenceUrl`) proposals for historical event years or population counts via `POST /api/v1/corrections` and track them via `GET /api/v1/corrections/mine` while published records stay unchanged. Admins inspect submissions via `GET /api/v1/corrections/review` (optional `status` filter) and approve or reject (reason required) via `PUT /api/v1/corrections/{id}/decision`; approval updates the record and source atomically with `@Version` conflict checks (`409 Conflict` if the target changed or was removed) and retains full reviewer/contributor audit metadata.
+- **Historical Population Comparison (`GET /api/v1/villages/population-comparison?firstVillageId=1&secondVillageId=2`)**: Public endpoint (also rendered as a side-by-side chart and source table in the desktop GUI) comparing two villages across all recorded years. Explicitly distinguishes `null` (**No record**) from `0` and computes each village's absolute and percentage growth across their earliest and latest shared years (requires `>= 2` shared years; percentage is omitted when the starting count is `0`).
 
 ## Environment Variables
 
