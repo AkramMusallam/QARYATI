@@ -22,6 +22,7 @@ services:
         condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: prod
+      SPRING_FLYWAY_LOCATIONS: classpath:db/migration
       DB_URL: jdbc:mysql://db:3306/qaryati_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
       DB_USERNAME: benchmark
       DB_PASSWORD: benchmark-db

@@ -129,7 +129,7 @@ erDiagram
     }
 ```
 
-- **Flyway (`V1`–`V6`, Hibernate `ddl-auto: validate`)**: `V1` baseline (`system_info`), `V2` core village/name/population schema (`ON DELETE CASCADE`), `V3`–`V4` `users` + dev admin seed + `uk_population_village_year (village_id, reference_year)`, `V5` events/landmarks/economy/facilities + 9 B-tree indexes, `V6` `@Version` optimistic locking & `village_corrections` *(bonus)*.
+- **Flyway (`V1`–`V6` schema + `V7` seed, Hibernate `ddl-auto: validate`)**: `V1` baseline (`system_info`), `V2` core village/name/population schema (`ON DELETE CASCADE`), `V3`–`V4` `users` + dev admin seed + `uk_population_village_year (village_id, reference_year)`, `V5` events/landmarks/economy/facilities + 9 B-tree indexes, `V6` `@Version` optimistic locking & `village_corrections` *(bonus)*, and `V7` idempotent seed (`db/seed`, 200 Palestinian villages + domain records; excluded in `test` and k6 profiles).
 - **Auditing, Transactions & SQL**: Domain entities extend `AuditableEntity` (`createdBy`, `createdAt`, `lastModifiedBy`, `lastModifiedAt`). Multi-step writes run in `@Transactional` (external Nominatim calls execute *before* DB writes); `VillageRawSqlRepository` runs parameterized native SQL for governorate rollups, village analytics, and Haversine nearby queries.
 
 ## Conflicting Data Handling Policy
