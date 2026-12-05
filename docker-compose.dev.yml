@@ -1,0 +1,23 @@
+name: qaryati-akram
+
+services:
+  qaryati-db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${DB_NAME:-qaryati_db}
+      MYSQL_USER: ${DB_USERNAME:-qaryati_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-qaryati_password}
+    ports:
+      - "${DB_PORT:-3307}:3306"
+    volumes:
+      - qaryati_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-root}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  qaryati_mysql_data:

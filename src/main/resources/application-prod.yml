@@ -1,4 +1,8 @@
 spring:
+  docker:
+    compose:
+      enabled: false
+
   jpa:
     show-sql: false
     open-in-view: false

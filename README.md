@@ -12,12 +12,13 @@ docker compose up -d --build         # Runs prod profile on :8080, MySQL 8 on ho
 Invoke-RestMethod http://localhost:8080/actuator/health
 ```
 - Swagger UI: `http://localhost:8080/swagger-ui.html` · Stop: `docker compose down` (add `-v` to wipe DB volume).
+- **Default Admin Login** (Flyway `V3`/`V4`, via `POST /api/v1/auth/login`): username `admin`, password `admin123` *(rotate before production)*.
 
 **Local development (JDK 23 + Maven Wrapper):**
 ```powershell
-docker compose up -d qaryati-db
-.\mvnw.cmd spring-boot:run           # Use ./mvnw on Linux/macOS (default profile: dev)
+.\mvnw.cmd spring-boot:run           # Or run QaryatiApplication in IntelliJ (./mvnw on Linux/macOS; default profile: dev)
 ```
+- With Docker Desktop running, `dev` mode automatically starts MySQL via `docker-compose.dev.yml` (no manual `docker compose` needed) and opens the Swing desktop GUI.
 
 **Tests & Profiles:**
 ```powershell
@@ -148,6 +149,7 @@ All endpoints live under `/api/v1` (UTF-8 JSON; `200`/`201`/`204`; `GET /api/v1/
 | **`USER`** | Public + `POST`/`PUT` villages, `POST` all child records, `PUT` landmarks/economy/facilities, `POST /api/v1/corrections`, `GET /api/v1/corrections/mine` |
 | **`ADMIN`** | `USER` + `PUT` population records & historical events, all `DELETE /api/v1/**`, `GET /api/v1/corrections/review`, `PUT /api/v1/corrections/{id}/decision` |
 
+- **Default Admin Account**: Seeded by Flyway `V3`/`V4` (`POST /api/v1/auth/login`) — username `admin`, password `admin123` *(rotate before production)*.
 - **Security & Observability**: BCrypt passwords, stateless HS256 JWT (`24h` expiry), strict `CORS_ALLOWED_ORIGINS` allowlist, per-IP inbound rate limiting (`RequestTracingAndRateLimitFilter`, `X-RateLimit-*` headers), and `X-Correlation-Id` MDC logging (secrets/tokens/passwords are never logged). Rotate `JWT_SECRET` (`>= 32` UTF-8 bytes), DB credentials, and the dev `admin` password before exposed deployment.
 - **Swagger UI & API-Dog**: Live UI at `http://localhost:8080/swagger-ui.html`, live spec at `/v3/api-docs`, and exported specs at [`docs/openapi.json`](docs/openapi.json) & [`docs/openapi.yaml`](docs/openapi.yaml) (**37 operations**: 13 public, 24 `bearerAuth`). **API-Dog import**: *Settings → Import Data → OpenAPI / Swagger* → upload `docs/openapi.json` (or URL `http://localhost:8080/v3/api-docs`), call `POST /api/v1/auth/login`, and set the returned `token` as Bearer Auth.
 - **Error Format**: `GlobalExceptionHandler` returns `{"timestamp", "status", "message"}` (adding `"errors": {"field": "reason"}` on `400` validation failures and `"correlationId"` on `429`) across `400`, `401`, `403`, `404`, `409`, `429`, and `500`.
